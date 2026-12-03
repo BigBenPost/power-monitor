@@ -1,0 +1,74 @@
+name: Powerlog desktop
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          version: '0.13.6'
+      - name: Qt runtime libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libopengl0 libxkbcommon0
+      - run: uv sync --locked --all-groups
+      - run: uv run --locked ruff check src tests scripts
+      - run: uv run --locked ruff format --check src tests scripts
+      - run: uv run --locked pytest -q -o faulthandler_timeout=30
+      - name: One-year history refresh benchmark
+        if: runner.os == 'Linux'
+        run: uv run --locked python scripts/benchmark_refresh.py --days 365 --repeat 3
+      - name: Build Windows application
+        if: runner.os == 'Windows'
+        run: uv run --locked --group build pyinstaller --clean --noconfirm Powerlog.spec
+      - name: Windows bundle smoke test
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $expectedVersion = (uv run --locked python -c 'from powerlog import __version__; print(__version__)').Trim()
+          $fileInfo = (Get-Item '.\dist\Powerlog\Powerlog.exe').VersionInfo
+          if ($fileInfo.ProductVersion -ne $expectedVersion -or $fileInfo.FileVersion -ne $expectedVersion) {
+            throw 'Packaged application version does not match the source version.'
+          }
+          $preview = Join-Path $env:RUNNER_TEMP 'powerlog-packaged-preview.png'
+          $arguments = '--demo --screenshot "{0}"' -f $preview
+          $process = Start-Process -FilePath '.\dist\Powerlog\Powerlog.exe' -ArgumentList $arguments -PassThru
+          $null = $process.Handle
+          if (-not $process.WaitForExit(30000)) {
+            $process.Kill()
+            throw 'Packaged application timed out.'
+          }
+          if ($process.ExitCode -ne 0 -or -not (Test-Path $preview)) {
+            throw 'Packaged application failed to render.'
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: runner.os == 'Windows'
+        with:
+          name: Powerlog-Windows-x64
+          path: dist/Powerlog/
+          if-no-files-found: error
