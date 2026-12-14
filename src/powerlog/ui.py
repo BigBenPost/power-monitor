@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import csv
 import sqlite3
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import QDate, Qt, QTimer, QUrl
-from PySide6.QtGui import QDesktopServices, QFont
+from PySide6.QtCore import QDate, QPointF, Qt, QTimer, QUrl
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -36,75 +37,171 @@ from powerlog import __version__
 from powerlog.brand import CONTACT_EMAIL
 from powerlog.controller import Controller
 from powerlog.storage import Settings, day_bounds
-from powerlog.widgets import ACCENT, MUTED, DailyBars, PowerChart, icon
+from powerlog.widgets import (
+    BREATH,
+    MOSS,
+    SAND,
+    TEXT_3,
+    DailyBars,
+    HaloDot,
+    PowerChart,
+    PowerSundial,
+    display_font,
+    icon,
+)
 
 STYLE = """
-QWidget { color: #1D1B18; font-size: 13px; }
-QMainWindow, QWidget#surface { background: #F9F8F5; }
-QWidget#topbar { background: #F9F8F5; border-bottom: 1px solid #EDEAE5; }
+QWidget { color: #1E2922; font-size: 13px; }
+QMainWindow, QWidget#surface { background: #E8EBE3; }
+QWidget#topbar { background: #E8EBE3; border: none; }
 QLabel { background: transparent; border: none; }
-QLabel#muted { color: #9B958D; font-size: 12px; }
-QLabel#tertiary { color: #C5BFB7; font-size: 11px; }
-QLabel#eyebrow { color: #C5BFB7; font-size: 10px; letter-spacing: 2px; }
-QLabel#title { font-size: 20px; font-weight: 500; }
-QLabel#section { font-size: 14px; font-weight: 500; }
-QLabel#hero { font-size: 68px; }
-QLabel#unit { font-size: 18px; color: #C5BFB7; }
-QLabel#metric { font-size: 30px; }
-QFrame#card { background: #FFFFFF; border: 1px solid #EDEAE5; border-radius: 16px; }
-QFrame#notice { background: #F5EFE8; border: none; border-radius: 10px; }
-QPushButton {
-  background: #FFFFFF; border: 1px solid #EDEAE5; border-radius: 8px;
-  padding: 8px 16px; min-height: 18px;
+QLabel#brand-sub { color: #9AA39C; font-size: 13px; }
+QLabel#muted { color: #5F6B63; font-size: 12px; }
+QLabel#tertiary { color: #9AA39C; font-size: 11px; }
+QLabel#section { color: #1E2922; font-size: 14px; font-weight: 600; }
+QLabel#card-sub { color: #5F6B63; font-size: 13px; }
+QLabel#dial-caption { color: #9AA39C; }
+QLabel#dial-value { color: #1E2922; }
+QLabel#dial-unit { color: #5F6B63; }
+QLabel#dial-pill {
+  color: #3D5A47; background: rgba(61, 90, 71, 22);
+  border-radius: 11px; padding: 4px 12px;
 }
-QPushButton:hover { background: #F5F3EF; border-color: #D8D2CA; }
-QPushButton:pressed { background: #EDEAE5; }
-QPushButton:focus, QDateEdit:focus, QDoubleSpinBox:focus { border: 1px solid #C2805A; }
-QPushButton:disabled { color: #C5BFB7; }
-QPushButton#primary { background: #C2805A; color: #FFFFFF; border-color: #C2805A; }
-QPushButton#primary:hover { background: #B0734F; }
-QPushButton#link { color: #C2805A; background: transparent; border: none; padding: 3px; }
+QLabel#metric {
+  font-family: "Segoe UI Light", "Segoe UI Variable Display",
+               "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-size: 36px; font-weight: 300; color: #1E2922;
+}
+QLabel#stat-accent-k { color: rgba(241, 244, 238, 170); font-size: 12px; }
+QLabel#stat-accent-v {
+  font-family: "Segoe UI Light", "Segoe UI Variable Display",
+               "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-size: 36px; font-weight: 300; color: #F1F4EE;
+}
+QLabel#stat-accent-d { color: rgba(241, 244, 238, 166); font-size: 11px; }
+QLabel#field-label { color: #9AA39C; font-size: 11px; }
+QLabel#sensor-watts {
+  font-family: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-size: 15px; font-weight: 400; color: #1E2922;
+}
+QLabel#brand-title {
+  font-family: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-size: 16px; font-weight: 600; color: #1E2922;
+}
+
+QFrame#card {
+  background: #F7F8F3; border: 1px solid #DFE4DA; border-radius: 22px;
+}
+QFrame#stat-accent {
+  background: #3D5A47; border: 1px solid #35503F; border-radius: 22px;
+}
+QFrame#notice {
+  background: #F1E5D2; border: 1px solid #E3D1B3; border-radius: 14px;
+}
+QFrame#divider { background: #E1E5DC; border: none; max-height: 1px; min-height: 1px; }
+QFrame#nav-pill {
+  background: rgba(255, 255, 255, 132);
+  border: 1px solid rgba(30, 41, 34, 12);
+  border-radius: 19px;
+}
+QFrame#segment-group {
+  background: #EEF1EA; border: none; border-radius: 13px;
+}
+QFrame#field-box {
+  background: #F7F8F3; border: 1px solid #E1E5DC; border-radius: 16px;
+}
+
+QPushButton {
+  background: #F7F8F3; border: 1px solid #DFE4DA; border-radius: 18px;
+  padding: 8px 20px; min-height: 18px; color: #1E2922; font-weight: 500;
+}
+QPushButton:hover { background: #EEF1EA; border-color: #CBD6CB; }
+QPushButton:pressed { background: #E1E5DC; }
+QPushButton:focus, QDateEdit:focus, QDoubleSpinBox:focus { border: 1.5px solid #3D5A47; }
+QPushButton:disabled { color: #9AA39C; }
+QPushButton#primary {
+  background: #3D5A47; color: #F1F4EE; border-color: #3D5A47;
+}
+QPushButton#primary:hover { background: #33503D; border-color: #33503D; }
+QPushButton#link {
+  color: #3D5A47; background: transparent; border: none; padding: 3px;
+  font-size: 12px; font-weight: 500;
+}
+QPushButton#link:hover { color: #283E30; }
 QPushButton#nav {
   text-align: center; background: transparent; border: none;
-  padding: 6px 0; font-size: 13px; color: #9B958D;
+  border-radius: 15px; padding: 6px 22px; min-height: 18px;
+  font-size: 13px; font-weight: 400; color: #5F6B63;
 }
-QPushButton#nav:hover { color: #1D1B18; }
-QPushButton#nav:checked { color: #C2805A; }
+QPushButton#nav:hover { color: #1E2922; background: transparent; }
+QPushButton#nav:checked {
+  background: #F7F8F3; color: #1E2922; font-weight: 500;
+}
 QPushButton#segment {
-  background: transparent; border: none; border-radius: 6px;
-  padding: 4px 12px; min-height: 14px; font-size: 11px;
+  background: transparent; border: none; border-radius: 10px;
+  padding: 3px 12px; min-height: 14px; font-size: 11px;
+  font-weight: 400; color: #5F6B63;
 }
-QPushButton#segment:checked { background: #C2805A; color: white; }
-QFrame#segment-group {
-  background: transparent; border: 1px solid #EDEAE5; border-radius: 8px;
+QPushButton#segment:hover { color: #1E2922; background: transparent; }
+QPushButton#segment:checked {
+  background: #F7F8F3; color: #1E2922; font-weight: 500;
 }
-QProgressBar { background: #F4F2EE; border: none; border-radius: 2px; max-height: 3px; }
-QProgressBar::chunk { background: #C2805A; border-radius: 2px; }
+
+QProgressBar {
+  background: #ECEFE8; border: none; border-radius: 3px;
+  max-height: 6px; min-height: 6px;
+}
+QProgressBar::chunk { background: #3D5A47; border-radius: 3px; }
+QProgressBar#bar-sage::chunk { background: #8DA491; border-radius: 3px; }
+QProgressBar#bar-moss::chunk { background: #3D5A47; border-radius: 3px; }
+
 QTableWidget {
-  background: #FFFFFF; alternate-background-color: #FCFBF9;
-  border: none; gridline-color: #F0EDEA; selection-background-color: #F5EFE8;
-  selection-color: #1D1B18; outline: none;
+  background: #F7F8F3; alternate-background-color: #F2F4ED;
+  border: none; gridline-color: #E8ECE4;
+  selection-background-color: #3D5A47; selection-color: #F1F4EE;
+  outline: none;
 }
-QTableWidget::item { padding: 8px; border: none; }
+QTableWidget::item { padding: 8px 12px; border: none; }
 QHeaderView::section {
-  background: #FAFAF8; color: #9B958D; border: none;
-  border-bottom: 1px solid #EDEAE5; padding: 10px 8px; text-align: left;
+  background: #F7F8F3; color: #9AA39C; font-size: 11px; font-weight: 400;
+  border: none; border-bottom: 1px solid #E1E5DC; padding: 8px 12px; text-align: left;
 }
+
 QDoubleSpinBox, QDateEdit {
-  background: #FFFFFF; border: 1px solid #EDEAE5; border-radius: 8px;
-  padding: 8px; min-height: 18px;
+  background: #F7F8F3; border: 1px solid #E1E5DC; border-radius: 14px;
+  padding: 7px 14px; min-height: 20px; color: #1E2922;
 }
-QCheckBox { spacing: 9px; padding: 6px 0; }
+QDateEdit::drop-down {
+  subcontrol-origin: padding; subcontrol-position: center right;
+  width: 24px; border: none; background: transparent;
+}
+QDoubleSpinBox#field-spin {
+  font-family: "Segoe UI Light", "Segoe UI Variable Display",
+               "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-size: 22px; font-weight: 300;
+  background: transparent; border: none; border-radius: 0;
+  padding: 2px 0; min-height: 28px; color: #1E2922;
+}
+QDoubleSpinBox#field-spin:focus { border: none; }
+
+QCheckBox { spacing: 9px; padding: 6px 0; color: #1E2922; }
 QCheckBox::indicator { width: 16px; height: 16px; }
+
 QScrollArea { border: none; background: transparent; }
-QScrollArea > QWidget > QWidget { background: #F9F8F5; }
-QScrollBar:vertical { background: transparent; width: 6px; margin: 3px 0; }
-QScrollBar::handle:vertical { background: #DED8CF; border-radius: 3px; min-height: 24px; }
+QScrollArea > QWidget > QWidget { background: #E8EBE3; }
+QScrollBar:vertical { background: transparent; width: 6px; margin: 4px 0; }
+QScrollBar::handle:vertical { background: #C6CFC4; border-radius: 3px; min-height: 24px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-QToolTip { color: #1D1B18; background: #FFFFFF; border: 1px solid #EDEAE5; padding: 7px; }
-QMenu { background: #FFFFFF; border: 1px solid #EDEAE5; padding: 5px; border-radius: 8px; }
-QMenu::item { padding: 7px 24px; }
-QMenu::item:selected { background: #F5EFE8; }
+QToolTip {
+  color: #F1F4EE; background: #1E2922; border: none;
+  border-radius: 8px; padding: 6px 10px;
+}
+QMenu {
+  background: #F7F8F3; border: 1px solid #DFE4DA;
+  padding: 5px; border-radius: 12px;
+}
+QMenu::item { padding: 7px 22px; border-radius: 8px; }
+QMenu::item:selected { background: #E8EBE3; }
 """
 
 
@@ -123,26 +220,45 @@ def button(text, callback, role=""):
     return widget
 
 
-def card():
+def card(margins=(24, 20, 24, 20), spacing=12):
     widget = QFrame()
     widget.setObjectName("card")
     layout = QVBoxLayout(widget)
-    layout.setContentsMargins(24, 20, 24, 20)
-    layout.setSpacing(14)
+    layout.setContentsMargins(*margins)
+    layout.setSpacing(spacing)
     return widget, layout
+
+
+def segment_group(items: list[tuple[str, object]], checked_index: int = 0):
+    frame = QFrame()
+    frame.setObjectName("segment-group")
+    layout = QHBoxLayout(frame)
+    layout.setContentsMargins(3, 3, 3, 3)
+    layout.setSpacing(2)
+    buttons = []
+    for i, (text, callback) in enumerate(items):
+        btn = button(text, callback, "segment")
+        btn.setCheckable(True)
+        btn.setChecked(i == checked_index)
+        layout.addWidget(btn)
+        buttons.append(btn)
+    return frame, buttons
 
 
 def table(headers):
     widget = QTableWidget(0, len(headers))
     widget.setHorizontalHeaderLabels(headers)
     widget.verticalHeader().hide()
-    widget.verticalHeader().setDefaultSectionSize(43)
+    widget.verticalHeader().setDefaultSectionSize(42)
     widget.setShowGrid(False)
     widget.setAlternatingRowColors(True)
     widget.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
     widget.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
     widget.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
     widget.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+    widget.horizontalHeader().setDefaultAlignment(
+        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+    )
     widget.setMinimumWidth(0)
     widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
     return widget
@@ -153,13 +269,26 @@ def duration(seconds):
     return f"{minutes // 60} 小时 {minutes % 60:02} 分钟"
 
 
-def _light_font(size, spacing=0):
-    f = QFont(QApplication.font())
-    f.setPixelSize(size)
-    f.setWeight(QFont.Weight.Light)
-    if spacing:
-        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, spacing)
-    return f
+class SundialDateEdit(QDateEdit):
+    """QDateEdit with a clean vector chevron inside the rounded pill."""
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(
+            QPen(
+                QColor("#5F6B63"),
+                1.5,
+                Qt.PenStyle.SolidLine,
+                Qt.PenCapStyle.RoundCap,
+                Qt.PenJoinStyle.RoundJoin,
+            )
+        )
+        cx = self.width() - 16.0
+        cy = self.height() / 2.0
+        p.drawLine(QPointF(cx - 4.0, cy - 2.0), QPointF(cx, cy + 2.5))
+        p.drawLine(QPointF(cx, cy + 2.5), QPointF(cx + 4.0, cy - 2.0))
 
 
 class SettingsPage(QWidget):
@@ -170,8 +299,9 @@ class SettingsPage(QWidget):
         self.ids = []
         self.missing = set()
         root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(18)
+        root.setContentsMargins(0, 4, 0, 0)
+        root.setSpacing(16)
+
         sensor_card, layout = card()
         heading = QHBoxLayout()
         heading.addWidget(label("功率传感器", "section"))
@@ -189,41 +319,61 @@ class SettingsPage(QWidget):
         self.sensors_table = table(["计入", "传感器 / ID", "当前功率"])
         self.sensors_table.setAccessibleName("选择计入耗电统计的 AIDA64 功率传感器")
         self.sensors_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        self.sensors_table.setColumnWidth(0, 60)
-        self.sensors_table.setMinimumHeight(200)
+        self.sensors_table.setColumnWidth(0, 64)
+        self.sensors_table.setMinimumHeight(190)
         self.sensors_table.itemChanged.connect(self.mark_dirty)
         layout.addWidget(self.sensors_table)
         layout.addWidget(
             label(
                 "没有出现传感器？在 AIDA64 → 文件 → 设置 → 硬件监控 → 外部程序中，"
                 "启用共享内存，并勾选需要导出的功率项目。",
-                "muted",
+                "tertiary",
                 True,
             )
         )
         root.addWidget(sensor_card, 3)
+
         options, layout = card()
         layout.addWidget(label("估算与后台运行", "section"))
-        row = QHBoxLayout()
-        row.addWidget(label("电价"))
+        fields_row = QHBoxLayout()
+        fields_row.setSpacing(16)
+
+        tariff_box = QFrame()
+        tariff_box.setObjectName("field-box")
+        tl = QVBoxLayout(tariff_box)
+        tl.setContentsMargins(16, 10, 16, 10)
+        tl.setSpacing(2)
+        tl.addWidget(label("电价 · 元/kWh", "field-label"))
         self.tariff = QDoubleSpinBox()
+        self.tariff.setObjectName("field-spin")
+        self.tariff.setFont(display_font(20, QFont.Weight.Light))
         self.tariff.setAccessibleName("每千瓦时电价，单位元")
         self.tariff.setRange(0, 100)
         self.tariff.setDecimals(4)
         self.tariff.setSingleStep(0.01)
         self.tariff.setSuffix(" 元 / kWh")
         self.tariff.valueChanged.connect(self.mark_dirty)
-        row.addWidget(self.tariff)
-        row.addSpacing(25)
-        row.addWidget(label("额外功率"))
+        tl.addWidget(self.tariff)
+        fields_row.addWidget(tariff_box, 1)
+
+        overhead_box = QFrame()
+        overhead_box.setObjectName("field-box")
+        ol = QVBoxLayout(overhead_box)
+        ol.setContentsMargins(16, 10, 16, 10)
+        ol.setSpacing(2)
+        ol.addWidget(label("额外功率 · W", "field-label"))
         self.overhead = QDoubleSpinBox()
+        self.overhead.setObjectName("field-spin")
+        self.overhead.setFont(display_font(20, QFont.Weight.Light))
         self.overhead.setAccessibleName("额外固定功率，单位瓦")
         self.overhead.setRange(0, 10000)
         self.overhead.setDecimals(1)
         self.overhead.setSuffix(" W")
         self.overhead.valueChanged.connect(self.mark_dirty)
-        row.addWidget(self.overhead)
-        layout.addLayout(row)
+        ol.addWidget(self.overhead)
+        fields_row.addWidget(overhead_box, 1)
+
+        layout.addLayout(fields_row)
         layout.addWidget(
             label(
                 "额外功率用于粗略补偿未被传感器覆盖的设备，默认为 0。"
@@ -236,6 +386,7 @@ class SettingsPage(QWidget):
         self.tray_check.stateChanged.connect(self.mark_dirty)
         layout.addWidget(self.tray_check)
         root.addWidget(options)
+
         data_row = QHBoxLayout()
         path_label = label(f"数据保存在本机：{self.ctrl.store.path}", "muted", True)
         path_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -244,16 +395,19 @@ class SettingsPage(QWidget):
         data_row.addWidget(path_label, 1)
         data_row.addWidget(button("打开文件夹 →", self.open_folder, "link"))
         root.addLayout(data_row)
+
         self.author_label = label(
             f"Powerlog v{__version__} · Have a problem? Contact "
-            f'<a href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a>',
+            f'<a href="mailto:{CONTACT_EMAIL}" style="color:#3D5A47;">{CONTACT_EMAIL}</a>',
             "muted",
             True,
         )
         self.author_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
         self.author_label.setOpenExternalLinks(True)
         root.addWidget(self.author_label)
+
         bottom = QHBoxLayout()
+        bottom.setSpacing(12)
         self.feedback = label("修改传感器或额外功率后，将从新的有效采样重新累计。", "muted", True)
         bottom.addWidget(self.feedback, 1)
         bottom.addWidget(button("还原修改", self.reload))
@@ -341,16 +495,18 @@ class MainWindow(QMainWindow):
         self.ctrl, self.demo = controller, demo
         self.history_day = controller.clock().date()
         self.period = 7
+        self.chart_offset = 0
         self.quitting = False
         self.tray_notified = False
         self._overview_key = self._history_key = self._history_table_key = None
         self._sensor_rows_key = None
         self.export_dialog = None
         self.setWindowTitle("电量 · Powerlog" + (" · 演示模式" if demo else ""))
-        self.setWindowIcon(icon("power", ACCENT, 32))
-        self.resize(1120, 880)
+        self.setWindowIcon(icon("power", MOSS, 32))
+        self.resize(1180, 820)
         self.setMinimumSize(880, 700)
         self.setStyleSheet(STYLE)
+
         surface = QWidget()
         surface.setObjectName("surface")
         self.setCentralWidget(surface)
@@ -358,56 +514,60 @@ class MainWindow(QMainWindow):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
-        # ── Top bar ──
+        # Top header bar matching d-sundial (brand mark, floating pill nav, status dot).
         topbar = QWidget()
         topbar.setObjectName("topbar")
         topbar_layout = QHBoxLayout(topbar)
-        topbar_layout.setContentsMargins(28, 14, 28, 14)
+        topbar_layout.setContentsMargins(32, 20, 32, 6)
+        topbar_layout.setSpacing(0)
+
+        brand_box = QHBoxLayout()
+        brand_box.setSpacing(10)
         logo = QLabel()
-        logo.setPixmap(icon("power", ACCENT, 20).pixmap(20, 20))
-        topbar_layout.addWidget(logo)
-        topbar_layout.addSpacing(8)
-        name = label("Powerlog")
-        name.setStyleSheet("font-size: 15px; font-weight: 500;")
-        topbar_layout.addWidget(name)
+        logo.setPixmap(icon("power", MOSS, 28).pixmap(28, 28))
+        brand_box.addWidget(logo)
+        brand_name = label("Powerlog", "brand-title")
+        brand_box.addWidget(brand_name)
+        brand_box.addWidget(label("电量", "brand-sub"))
+        topbar_layout.addLayout(brand_box)
+
         topbar_layout.addStretch()
+
+        nav_pill = QFrame()
+        nav_pill.setObjectName("nav-pill")
+        nav_layout = QHBoxLayout(nav_pill)
+        nav_layout.setContentsMargins(4, 4, 4, 4)
+        nav_layout.setSpacing(2)
         self.nav_buttons = []
         for index, text in enumerate(("概览", "历史", "设置")):
             item = button(text, lambda checked=False, i=index: self.show_page(i), "nav")
             item.setCheckable(True)
-            topbar_layout.addWidget(item)
-            if index < 2:
-                topbar_layout.addSpacing(20)
+            nav_layout.addWidget(item)
             self.nav_buttons.append(item)
+        topbar_layout.addWidget(nav_pill)
+
         topbar_layout.addStretch()
-        self.status_label = label("● 正在连接…", "muted")
-        topbar_layout.addWidget(self.status_label)
+
+        status_box = QHBoxLayout()
+        status_box.setSpacing(6)
+        self.status_dot = HaloDot(MOSS, core_radius=3.5, halo_alpha=34)
+        status_box.addWidget(self.status_dot)
+        self.status_label = label("正在连接…", "muted")
+        status_box.addWidget(self.status_label)
+        topbar_layout.addLayout(status_box)
+
         outer.addWidget(topbar)
 
-        # ── Main content ──
+        # Main workspace container.
         main = QWidget()
         main_layout = QVBoxLayout(main)
-        main_layout.setContentsMargins(36, 24, 36, 14)
-        main_layout.setSpacing(14)
-        header = QHBoxLayout()
-        titles = QVBoxLayout()
-        titles.setSpacing(6)
-        self.date_label = label("", "tertiary")
-        self.page_title = label("", "title")
-        titles.addWidget(self.date_label)
-        titles.addWidget(self.page_title)
-        header.addLayout(titles)
-        header.addStretch()
-        self.today_button = button(
-            "今天 →", lambda: self.open_history(self.ctrl.clock().date()), "link"
-        )
-        header.addWidget(self.today_button)
-        main_layout.addLayout(header)
+        main_layout.setContentsMargins(32, 12, 32, 18)
+        main_layout.setSpacing(12)
 
         self.notice = QFrame()
         self.notice.setObjectName("notice")
         notice_row = QHBoxLayout(self.notice)
-        notice_row.setContentsMargins(14, 8, 14, 8)
+        notice_row.setContentsMargins(16, 8, 16, 8)
         self.notice_label = label("", wrap=True)
         notice_row.addWidget(self.notice_label, 1)
         notice_row.addWidget(button("查看设置 →", lambda: self.show_page(2), "link"))
@@ -426,10 +586,11 @@ class MainWindow(QMainWindow):
         main_layout.addWidget(self.pages, 1)
 
         footer = QHBoxLayout()
+        footer.setContentsMargins(4, 0, 4, 0)
         footer.addWidget(label("所选硬件功耗估算 · 数据缺口不累计", "tertiary"))
         footer.addStretch()
-        self.updated_label = label("", "tertiary")
-        footer.addWidget(self.updated_label)
+        self.footer_updated_label = label("", "tertiary")
+        footer.addWidget(self.footer_updated_label)
         main_layout.addLayout(footer)
 
         outer.addWidget(main, 1)
@@ -443,133 +604,159 @@ class MainWindow(QMainWindow):
 
     def build_overview(self):
         page = QWidget()
-        root = QVBoxLayout(page)
-        root.setContentsMargins(0, 8, 0, 0)
-        root.setSpacing(24)
+        root = QHBoxLayout(page)
+        root.setContentsMargins(0, 2, 0, 0)
+        root.setSpacing(16)
 
-        # ── Hero section ──
-        hero = QHBoxLayout()
-        hero.setSpacing(24)
-        hero_left = QVBoxLayout()
-        hero_left.setSpacing(4)
-        hero_left.addWidget(label("今日累计耗电", "muted"))
-        hero_left.addSpacing(4)
-        number = QHBoxLayout()
-        number.setSpacing(8)
-        self.energy_label = label("—", "hero")
-        self.energy_label.setFont(_light_font(68, -3))
-        number.addWidget(self.energy_label, 0, Qt.AlignmentFlag.AlignBaseline)
-        number.addWidget(label("kWh", "unit"), 0, Qt.AlignmentFlag.AlignBaseline)
-        number.addStretch()
-        hero_left.addLayout(number)
-        self.recorded_label = label("尚未开始记录", "tertiary")
-        hero_left.addWidget(self.recorded_label)
-        hero_left.addStretch()
-        hero.addLayout(hero_left, 1)
+        # Left column: full-height Sundial + Sensors card.
+        dial_card, dl = card(margins=(24, 22, 24, 22), spacing=10)
+        dial_card.setMinimumWidth(320)
+        dial_card.setMaximumWidth(440)
+        dial_header = QHBoxLayout()
+        dial_header.setSpacing(8)
+        dial_header.addWidget(label("今日", "section"))
+        self.date_label = label("", "card-sub")
+        dial_header.addWidget(self.date_label)
+        dial_header.addStretch()
+        self.updated_label = label("", "tertiary")
+        dial_header.addWidget(self.updated_label)
+        dl.addLayout(dial_header)
 
-        metrics_frame = QFrame()
-        metrics_frame.setObjectName("card")
-        metrics_inner = QHBoxLayout(metrics_frame)
-        metrics_inner.setContentsMargins(0, 0, 0, 0)
-        metrics_inner.setSpacing(0)
-        mfont = _light_font(30, -1)
+        self.sundial = PowerSundial()
+        self.energy_label = self.sundial.energy_label
+        self.recorded_label = self.sundial.recorded_label
+        dl.addWidget(self.sundial, 1)
 
-        power_cell = QWidget()
-        power_cell.setMinimumWidth(140)
-        pl = QVBoxLayout(power_cell)
-        pl.setContentsMargins(24, 20, 24, 20)
-        pl.setSpacing(0)
-        pl.addWidget(label("当前功率", "muted"))
-        pl.addSpacing(14)
-        self.power_label = label("— W", "metric")
-        self.power_label.setFont(mfont)
-        pl.addWidget(self.power_label)
-        pl.addStretch()
-        metrics_inner.addWidget(power_cell)
+        dial_note = label("一圈即一天 · 每一格为该时段平均功率", "tertiary")
+        dial_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        dl.addWidget(dial_note)
 
         divider = QFrame()
-        divider.setFixedWidth(1)
-        divider.setStyleSheet("background: #EDEAE5;")
-        metrics_inner.addWidget(divider)
+        divider.setObjectName("divider")
+        dl.addSpacing(4)
+        dl.addWidget(divider)
+        dl.addSpacing(4)
 
-        cost_cell = QWidget()
-        cost_cell.setMinimumWidth(130)
-        cl = QVBoxLayout(cost_cell)
-        cl.setContentsMargins(24, 20, 24, 20)
-        cl.setSpacing(0)
-        cl.addWidget(label("今日电费", "muted"))
-        cl.addSpacing(14)
-        self.cost_label = label("¥ —", "metric")
-        self.cost_label.setFont(mfont)
-        cl.addWidget(self.cost_label)
-        cl.addStretch()
-        metrics_inner.addWidget(cost_cell)
-
-        hero.addWidget(metrics_frame)
-        root.addLayout(hero)
-
-        # ── Chart card ──
-        chart_card, chart_layout = card()
-        chart_header = QHBoxLayout()
-        chart_header.addWidget(label("功率变化", "section"))
-        chart_header.addWidget(label("今日", "tertiary"))
-        chart_header.addStretch()
-        chart_header.addWidget(label("所选传感器合计", "tertiary"))
-        chart_layout.addLayout(chart_header)
-        self.chart = PowerChart()
-        chart_layout.addWidget(self.chart, 1)
-        root.addWidget(chart_card, 3)
-
-        # ── Bottom row ──
-        bottom = QHBoxLayout()
-        bottom.setSpacing(16)
-
-        weekly, wl = card()
-        heading = QHBoxLayout()
-        heading.addWidget(label("每日耗电", "section"))
-        heading.addWidget(label("kWh", "tertiary"))
-        heading.addStretch()
-        segment_group = QFrame()
-        segment_group.setObjectName("segment-group")
-        seg_layout = QHBoxLayout(segment_group)
-        seg_layout.setContentsMargins(0, 0, 0, 0)
-        seg_layout.setSpacing(0)
-        self.period_buttons = []
-        for days in (7, 30):
-            item = button(f"{days}天", lambda checked=False, d=days: self.set_period(d), "segment")
-            item.setCheckable(True)
-            item.setChecked(days == self.period)
-            seg_layout.addWidget(item)
-            self.period_buttons.append(item)
-        heading.addWidget(segment_group)
-        wl.addLayout(heading)
-        self.bars = DailyBars()
-        self.bars.day_clicked.connect(self.open_history)
-        wl.addWidget(self.bars, 1)
-        bottom.addWidget(weekly, 5)
-
-        sensors, sl = card()
         s_heading = QHBoxLayout()
         s_heading.addWidget(label("传感器", "section"))
         s_heading.addStretch()
         s_heading.addWidget(button("配置 →", lambda: self.show_page(2), "link"))
-        sl.addLayout(s_heading)
+        dl.addLayout(s_heading)
+
         self.sensor_rows = QVBoxLayout()
         self.sensor_rows.setSpacing(10)
-        sl.addLayout(self.sensor_rows, 1)
-        sl.addWidget(label("色条表示占比", "tertiary"))
-        bottom.addWidget(sensors, 3)
+        dl.addLayout(self.sensor_rows)
 
-        root.addLayout(bottom, 2)
+        root.addWidget(dial_card, 4)
+
+        # Right column: 3 stat cards + power curve card + daily bars card.
+        right = QVBoxLayout()
+        right.setSpacing(16)
+
+        stats_row = QHBoxLayout()
+        stats_row.setSpacing(16)
+        stat_font = display_font(36, QFont.Weight.Light, -1.2)
+
+        # Stat 1: Moss accent live power card.
+        power_card = QFrame()
+        power_card.setObjectName("stat-accent")
+        pl = QVBoxLayout(power_card)
+        pl.setContentsMargins(22, 18, 22, 18)
+        pl.setSpacing(8)
+        pk_row = QHBoxLayout()
+        pk_row.setSpacing(6)
+        self.live_dot = HaloDot(BREATH, core_radius=3.5, halo_alpha=72)
+        pk_row.addWidget(self.live_dot)
+        pk_row.addWidget(label("当前功率", "stat-accent-k"))
+        pk_row.addStretch()
+        pl.addLayout(pk_row)
+        self.power_label = label("— W", "stat-accent-v")
+        self.power_label.setFont(stat_font)
+        self.power_label.setMinimumWidth(0)
+        self.power_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        pl.addWidget(self.power_label)
+        pl.addWidget(label("每 60 秒采样", "stat-accent-d"))
+        stats_row.addWidget(power_card, 1)
+
+        # Stat 2: Cost card.
+        cost_card, cl = card(margins=(22, 18, 22, 18), spacing=8)
+        cl.addWidget(label("今日电费", "muted"))
+        self.cost_label = label("¥ —", "metric")
+        self.cost_label.setFont(stat_font)
+        self.cost_label.setMinimumWidth(0)
+        self.cost_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        cl.addWidget(self.cost_label)
+        self.tariff_note_label = label("0.60 元 / kWh", "tertiary")
+        cl.addWidget(self.tariff_note_label)
+        stats_row.addWidget(cost_card, 1)
+
+        # Stat 3: Peak card.
+        peak_card, pkl = card(margins=(22, 18, 22, 18), spacing=8)
+        pkl.addWidget(label("今日峰值", "muted"))
+        self.peak_label = label("— W", "metric")
+        self.peak_label.setFont(stat_font)
+        self.peak_label.setMinimumWidth(0)
+        self.peak_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        pkl.addWidget(self.peak_label)
+        self.peak_time_label = label("暂无记录", "tertiary")
+        pkl.addWidget(self.peak_time_label)
+        stats_row.addWidget(peak_card, 1)
+
+        right.addLayout(stats_row)
+
+        # Power curve card.
+        chart_card, chart_layout = card(margins=(24, 20, 24, 18), spacing=10)
+        chart_header = QHBoxLayout()
+        chart_header.setSpacing(8)
+        chart_header.addWidget(label("功率变化", "section"))
+        chart_header.addWidget(label("所选传感器合计", "card-sub"))
+        chart_header.addStretch()
+        day_seg, self.chart_day_buttons = segment_group(
+            [
+                ("今日", lambda: self.set_chart_offset(0)),
+                ("昨日", lambda: self.set_chart_offset(1)),
+            ],
+            checked_index=0,
+        )
+        chart_header.addWidget(day_seg)
+        chart_layout.addLayout(chart_header)
+        self.chart = PowerChart()
+        chart_layout.addWidget(self.chart, 1)
+        right.addWidget(chart_card, 3)
+
+        # Daily bars card.
+        weekly, wl = card(margins=(24, 18, 24, 18), spacing=8)
+        heading = QHBoxLayout()
+        heading.setSpacing(8)
+        heading.addWidget(label("每日耗电", "section"))
+        heading.addWidget(label("kWh", "card-sub"))
+        heading.addStretch()
+        period_seg, self.period_buttons = segment_group(
+            [
+                ("7 天", lambda: self.set_period(7)),
+                ("30 天", lambda: self.set_period(30)),
+            ],
+            checked_index=0 if self.period == 7 else 1,
+        )
+        heading.addWidget(period_seg)
+        wl.addLayout(heading)
+        self.bars = DailyBars()
+        self.bars.day_clicked.connect(self.open_history)
+        wl.addWidget(self.bars)
+        right.addWidget(weekly, 0)
+
+        root.addLayout(right, 7)
         return page
 
     def build_history(self):
         page = QWidget()
         root = QVBoxLayout(page)
         root.setContentsMargins(0, 4, 0, 0)
-        root.setSpacing(15)
+        root.setSpacing(16)
+
         controls = QHBoxLayout()
-        self.history_date = QDateEdit()
+        controls.setSpacing(12)
+        self.history_date = SundialDateEdit()
         self.history_date.setCalendarPopup(True)
         self.history_date.setDisplayFormat("yyyy年MM月dd日")
         self.history_date.setDate(QDate(self.history_day))
@@ -582,20 +769,22 @@ class MainWindow(QMainWindow):
         controls.addWidget(self.history_summary, 1)
         controls.addWidget(button("导出近 30 天 CSV", self.export_csv))
         root.addLayout(controls)
+
         panel, layout = card()
         layout.addWidget(label("当日功率", "section"))
         self.history_chart = PowerChart()
         self.history_chart.setMinimumHeight(180)
         layout.addWidget(self.history_chart)
         root.addWidget(panel, 2)
+
         panel, layout = card()
         layout.addWidget(label("近 30 天记录", "section"))
-        self.history_table = table(["日期", "耗电 / kWh", "估算电费 / 元", "已记录", "峰值 / W"])
+        self.history_table = table(["日期", "耗电 kWh", "电费 元", "已记录", "峰值 W"])
         self.history_table.setMinimumHeight(220)
         self.history_table.itemSelectionChanged.connect(self.select_history_row)
         layout.addWidget(self.history_table)
         layout.addWidget(
-            label("— 表示尚无有效累计区间；有数据的日期也可能包含未记录时段。", "muted")
+            label("— 表示尚无有效累计区间；有数据的日期也可能包含未记录时段。", "tertiary")
         )
         root.addWidget(panel, 3)
         return page
@@ -661,11 +850,9 @@ class MainWindow(QMainWindow):
 
     def show_page(self, index):
         self.pages.setCurrentIndex(index)
-        self.page_title.setText(("", "历史记录", "偏好设置")[index])
-        self.page_title.setVisible(index != 0)
-        self.today_button.setVisible(index == 0)
         for i, item in enumerate(self.nav_buttons):
             item.setChecked(i == index)
+        self.footer_updated_label.setVisible(index != 0)
         self.refresh()
 
     def showEvent(self, event):
@@ -676,6 +863,12 @@ class MainWindow(QMainWindow):
         self.period = days
         for item, value in zip(self.period_buttons, (7, 30), strict=True):
             item.setChecked(value == days)
+        self.refresh()
+
+    def set_chart_offset(self, offset):
+        self.chart_offset = offset
+        for item, value in zip(self.chart_day_buttons, (0, 1), strict=True):
+            item.setChecked(value == offset)
         self.refresh()
 
     def open_history(self, day):
@@ -707,10 +900,10 @@ class MainWindow(QMainWindow):
         )
         if total.recorded_seconds:
             self.history_summary.setText(
-                f"  {total.kwh:.3f} kWh · 已记录 {duration(total.recorded_seconds)}"
+                f"{total.kwh:.3f} kWh · 已记录 {duration(total.recorded_seconds)}"
             )
         else:
-            self.history_summary.setText("  暂无有效累计区间")
+            self.history_summary.setText("暂无有效累计区间")
         self._history_key = key
 
     def refresh(self):
@@ -719,44 +912,50 @@ class MainWindow(QMainWindow):
         except (sqlite3.Error, ValueError) as exc:
             self.notice.setVisible(True)
             self.notice_label.setText(f"无法读取本机记录：{exc}")
-            self.status_label.setText("● 数据读取失败")
+            self.status_dot.set_color(SAND)
+            self.status_label.setText("数据读取失败")
 
     def _refresh(self):
         now = self.ctrl.clock()
         today = now.date()
         settings = self.ctrl.store.load_settings()
         total = self.ctrl.store.daily(today)
-        self.date_label.setText(
-            f"{now.year}年{now.month}月{now.day}日 · 星期{'一二三四五六日'[now.weekday()]}"
-        )
+        self.date_label.setText(f"{now.month}月{now.day}日 · 星期{'一二三四五六日'[now.weekday()]}")
         fresh = self.ctrl.is_fresh(now)
         self.notice.setVisible(bool(self.ctrl.error) or not fresh)
         self.notice_label.setText(self.ctrl.error or "等待新的有效采样；空档时间不会计入耗电量。")
+
         if self.ctrl.connected and fresh:
-            status, color = "● 已连接", "#668451"
+            status, dot_color = "记录中", MOSS
         elif self.ctrl.connected and not settings.sensor_ids:
-            status, color = "● 已连接 · 待配置", ACCENT
+            status, dot_color = "已连接 · 待配置", SAND
         elif self.ctrl.connected:
-            status, color = "● 采样暂停", ACCENT
+            status, dot_color = "采样暂停", SAND
         else:
-            status, color = "● 未连接", MUTED
+            status, dot_color = "未连接", TEXT_3
         if self.demo:
-            status = "● 演示模式"
+            status = "记录中 · 演示模式"
+            dot_color = MOSS if fresh else SAND
+
+        self.status_dot.set_color(dot_color)
         self.status_label.setText(status)
-        self.status_label.setStyleSheet(f"color: {color}; font-size: 12px;")
         self.status_label.setToolTip(self.ctrl.error)
-        self.updated_label.setText(
+
+        updated_text = (
             "更新于 " + now.fromtimestamp(self.ctrl.reading.timestamp).strftime("%H:%M")
             if self.ctrl.reading
             else "尚无有效采样"
         )
+        self.updated_label.setText(updated_text)
+        self.footer_updated_label.setText(updated_text)
+
         if self.tray:
             self.tray.setToolTip(f"Powerlog · 今日 {total.kwh:.3f} kWh\n{status}")
         if not self.isVisible():
             return
         page = self.pages.currentIndex()
         if page == 0:
-            self.refresh_overview(today, total, settings, fresh)
+            self.refresh_overview(now, today, total, settings, fresh)
         elif page == 1:
             self.history_date.setMaximumDate(QDate(today))
             self.refresh_history_chart()
@@ -764,9 +963,19 @@ class MainWindow(QMainWindow):
         else:
             self.settings_page.refresh_sensors()
 
-    def refresh_overview(self, today, total, settings, fresh):
+    def refresh_overview(self, now, today, total, settings, fresh):
         self.power_label.setText(f"{self.ctrl.reading.watts:g} W" if fresh else "— W")
-        key = (today, day_bounds(today), self.ctrl.store.revision, self.period)
+        self.live_dot.set_color(BREATH if fresh else "#7B9384")
+        self.tariff_note_label.setText(f"{settings.tariff:.2f} 元 / kWh")
+
+        key = (
+            today,
+            day_bounds(today),
+            self.ctrl.store.revision,
+            self.period,
+            self.chart_offset,
+            settings.tariff,
+        )
         if key != self._overview_key:
             points = self.ctrl.store.points(today)
             self.energy_label.setText(f"{total.kwh:.2f}" if points else "—")
@@ -774,7 +983,24 @@ class MainWindow(QMainWindow):
             self.recorded_label.setText(
                 "已记录 " + duration(total.recorded_seconds) if points else "尚未开始记录"
             )
-            self.chart.set_data(today, points, self.ctrl.store.intervals(today))
+            if points:
+                peak_ts, peak_watts = max(points, key=lambda item: item[1])
+                self.peak_label.setText(f"{peak_watts:g} W")
+                self.peak_time_label.setText(f"出现在 {datetime.fromtimestamp(peak_ts):%H:%M}")
+            else:
+                self.peak_label.setText("— W")
+                self.peak_time_label.setText("暂无记录")
+
+            self.sundial.set_data(today, points, now)
+            if self.chart_offset == 0:
+                self.chart.set_data(today, points, self.ctrl.store.intervals(today))
+            else:
+                target = today - timedelta(days=self.chart_offset)
+                self.chart.set_data(
+                    target,
+                    self.ctrl.store.points(target),
+                    self.ctrl.store.intervals(target),
+                )
             self.bars.set_data(self.ctrl.store.days(today, self.period), today)
             self._overview_key = key
         self.refresh_sensor_rows(settings, fresh)
@@ -828,23 +1054,31 @@ class MainWindow(QMainWindow):
         if not keys:
             self.sensor_rows.addWidget(label("选择功率传感器后开始记录", "muted", True))
             return
-        for key in keys[:3]:
-            sensor = sensors.get(key)
-            text = "额外固定功率" if key == "__overhead__" else sensor.label if sensor else key
+        for idx, sensor_key in enumerate(keys[:3]):
+            sensor = sensors.get(sensor_key)
+            text = (
+                "额外固定功率"
+                if sensor_key == "__overhead__"
+                else sensor.label
+                if sensor
+                else sensor_key
+            )
             row = QWidget()
             layout = QVBoxLayout(row)
             layout.setContentsMargins(0, 0, 0, 0)
-            layout.setSpacing(8)
+            layout.setSpacing(6)
             title = QHBoxLayout()
             name = label(text)
             name.setMinimumWidth(0)
             name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             name.setToolTip(text)
             title.addWidget(name, 1)
-            watts = self.ctrl.reading.components.get(key, 0) if fresh else None
-            title.addWidget(label(f"{watts:g} W" if watts is not None else "— W"))
+            watts = self.ctrl.reading.components.get(sensor_key, 0) if fresh else None
+            val_label = label(f"{watts:g} W" if watts is not None else "— W", "sensor-watts")
+            title.addWidget(val_label)
             layout.addLayout(title)
             meter = QProgressBar()
+            meter.setObjectName("bar-sage" if idx % 2 == 0 else "bar-moss")
             meter.setRange(0, 1000)
             meter.setTextVisible(False)
             meter.setAccessibleName(f"{text} 占当前功率的比例")
@@ -856,8 +1090,7 @@ class MainWindow(QMainWindow):
             layout.addWidget(meter)
             self.sensor_rows.addWidget(row)
         if len(keys) > 3:
-            self.sensor_rows.addWidget(label(f"另有 {len(keys) - 3} 项，见偏好设置", "muted"))
-        self.sensor_rows.addStretch()
+            self.sensor_rows.addWidget(label(f"另有 {len(keys) - 3} 项，见设置", "tertiary"))
 
     def export_csv(self):
         if self.export_dialog is not None:

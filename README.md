@@ -2,14 +2,14 @@
 
 # 电量 · Powerlog
 
-A quiet Windows desktop power diary. Powerlog reads AIDA64 shared memory without modifying it and estimates daily energy use and cost locally, with a cream background and terracotta charts.
+A quiet Windows desktop power diary. Powerlog reads AIDA64 shared memory without modifying it and estimates daily energy use and cost locally, with a 24-hour radial sundial and sage-moss charts.
 
-![Version](https://img.shields.io/badge/Version-1.0.0-C2805A?style=flat-square)
-![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-C2805A?style=flat-square)
-![Python](https://img.shields.io/badge/Python-3.12%2B-1D1B18?style=flat-square)
-![UI](https://img.shields.io/badge/UI-PySide6%20(Atelier)-9B958D?style=flat-square)
-![Storage](https://img.shields.io/badge/Storage-Local%20SQLite-668451?style=flat-square)
-![License](https://img.shields.io/badge/License-GPL--3.0-C2805A?style=flat-square)
+![Version](https://img.shields.io/badge/Version-1.1.0-3D5A47?style=flat-square)
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-3D5A47?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.12%2B-1E2922?style=flat-square)
+![UI](https://img.shields.io/badge/UI-PySide6%20(Sundial)-5F6B63?style=flat-square)
+![Storage](https://img.shields.io/badge/Storage-Local%20SQLite-3D5A47?style=flat-square)
+![License](https://img.shields.io/badge/License-GPL--3.0-C9995A?style=flat-square)
 
 ![Powerlog overview](media/preview-overview.png)
 

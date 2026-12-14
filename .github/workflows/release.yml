@@ -1,0 +1,92 @@
+name: Release Powerlog
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          version: '0.13.6'
+      - run: uv sync --locked --all-groups
+      - run: uv run --locked ruff check src tests scripts
+      - run: uv run --locked ruff format --check src tests scripts
+      - run: uv run --locked pytest -q -o faulthandler_timeout=30
+      - name: Build Windows application
+        run: uv run --locked --group build pyinstaller --clean --noconfirm Powerlog.spec
+      - name: Verify bundle and package zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $expectedVersion = (uv run --locked python -c 'from powerlog import __version__; print(__version__)').Trim()
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -ne "v$expectedVersion") {
+            throw "Git tag '$tag' does not match package version 'v$expectedVersion'."
+          }
+          $fileInfo = (Get-Item '.\dist\Powerlog\Powerlog.exe').VersionInfo
+          if ($fileInfo.ProductVersion -ne $expectedVersion -or $fileInfo.FileVersion -ne $expectedVersion) {
+            throw 'Packaged application version does not match the source version.'
+          }
+          $preview = Join-Path $env:RUNNER_TEMP 'powerlog-packaged-preview.png'
+          $arguments = '--demo --screenshot "{0}"' -f $preview
+          $process = Start-Process -FilePath '.\dist\Powerlog\Powerlog.exe' -ArgumentList $arguments -PassThru
+          $null = $process.Handle
+          if (-not $process.WaitForExit(30000)) {
+            $process.Kill()
+            throw 'Packaged application timed out.'
+          }
+          if ($process.ExitCode -ne 0 -or -not (Test-Path $preview)) {
+            throw 'Packaged application failed to render.'
+          }
+          $outDir = Join-Path $env:RUNNER_TEMP 'release-assets'
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $zipPath = Join-Path $outDir ("Powerlog-{0}-windows-x64.zip" -f $tag)
+          Compress-Archive -Path '.\dist\Powerlog' -DestinationPath $zipPath -CompressionLevel Optimal
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $sumPath = Join-Path $outDir 'SHA256SUMS.txt'
+          ("{0}  {1}" -f $hash, (Split-Path $zipPath -Leaf)) | Set-Content -Path $sumPath -Encoding ascii
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:GITHUB_REF_NAME
+          $outDir = Join-Path $env:RUNNER_TEMP 'release-assets'
+          $zipPath = Join-Path $outDir ("Powerlog-{0}-windows-x64.zip" -f $tag)
+          $sumPath = Join-Path $outDir 'SHA256SUMS.txt'
+          $notes = @(
+            "## Powerlog $tag (Windows x64)"
+            ""
+            "### Highlights"
+            "- Redesigned desktop UI in the Sundial style with sage-moss and warm-sand palette."
+            "- Added 24-hour quarter-hourly radial power sundial with hover readings and current-hour indicator."
+            "- Added live power accent card, daily peak card with timestamp, and Today/Yesterday power curve toggle."
+            "- Refreshed History and Settings views in the matching rounded-card component language."
+            ""
+            "### Usage"
+            "Extract ``Powerlog-$tag-windows-x64.zip`` and run ``Powerlog\Powerlog.exe`` (keep the adjacent ``_internal`` folder)."
+          ) -join "`n"
+          if (gh release view $tag 2>$null) {
+            gh release upload $tag $zipPath $sumPath --clobber
+          } else {
+            gh release create $tag $zipPath $sumPath --title "Powerlog $tag" --notes $notes
+          }

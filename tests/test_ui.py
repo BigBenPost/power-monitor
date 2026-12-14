@@ -43,6 +43,13 @@ def window(qtbot, qapp, tmp_path, monkeypatch):
 def test_navigation_and_chart_date_selection(window, qtbot):
     assert window.energy_label.text() != "—"
     assert "W" in window.power_label.text()
+    assert "W" in window.peak_label.text()
+    assert any(slot > 0 for slot in window.sundial.slots)
+    today = window.ctrl.clock().date()
+    qtbot.mouseClick(window.chart_day_buttons[1], Qt.MouseButton.LeftButton)
+    assert window.chart.day == today - timedelta(days=1)
+    qtbot.mouseClick(window.chart_day_buttons[0], Qt.MouseButton.LeftButton)
+    assert window.chart.day == today
     qtbot.mouseClick(window.nav_buttons[1], Qt.MouseButton.LeftButton)
     assert window.pages.currentIndex() == 1
     previous = window.ctrl.clock().date() - timedelta(days=2)
