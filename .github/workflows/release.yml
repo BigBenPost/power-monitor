@@ -77,10 +77,9 @@ jobs:
             "## Powerlog $tag (Windows x64)"
             ""
             "### Highlights"
-            "- Redesigned desktop UI in the Sundial style with sage-moss and warm-sand palette."
-            "- Added 24-hour quarter-hourly radial power sundial with hover readings and current-hour indicator."
-            "- Added live power accent card, daily peak card with timestamp, and Today/Yesterday power curve toggle."
-            "- Refreshed History and Settings views in the matching rounded-card component language."
+            '- Tuned SQLite WAL storage (`PRAGMA synchronous=NORMAL`, `journal_size_limit=4 MiB`, and `PRAGMA optimize` on close) to reduce disk flush overhead while keeping crash safety.'
+            '- Dropped the unused `intervals_end` index (including automatic cleanup on existing databases) and added explicit schema column validation on startup.'
+            '- Cached parsed preferences in `Store` keyed on `total_changes`, eliminating redundant SQL + JSON reads on unchanged UI refreshes.'
             ""
             "### Usage"
             "Extract ``Powerlog-$tag-windows-x64.zip`` and run ``Powerlog\Powerlog.exe`` (keep the adjacent ``_internal`` folder)."

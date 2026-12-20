@@ -1,6 +1,6 @@
 # Powerlog development
 
-This standalone repository owns the Windows AIDA64 power diary. Read [README](README.md), pyproject.toml and .github/workflows/ci.yml. No Workspace or sibling repository is required.
+This standalone repository owns the Windows AIDA64 power diary. Read [README](README.md), pyproject.toml and .github/workflows/ci.yml.
 
 src/powerlog separates AIDA64 acquisition, sampling/controller logic, SQLite storage and Qt UI. Preserve selected-sensor accounting, trapezoidal integration, gap handling, clock rollback, midnight/DST boundaries and suspend/resume semantics. Keep SQLite connection ownership on its owning thread. Export must not interrupt sampling; preserve unsaved settings and hidden-window/tray behavior.
 
@@ -18,4 +18,4 @@ QT_QPA_PLATFORM=offscreen uv run --locked python scripts/benchmark_refresh.py --
 
 On Windows, use build-windows.ps1 and the CI bundle smoke procedure to verify version metadata, startup and demo rendering. The executable requires its adjacent _internal directory. Measure repeated query/render workloads before adding indexes or caches; inspect actual SQL plans and preserve energy semantics.
 
-Write maintained documentation in English, retaining Chinese product/control labels, source quotations and explicitly Chinese deliverables. Preserve historical ledgers. User-requested output language takes precedence. Stage named paths, review diffs and use single-line commit subjects without trailers. Push only with user authorization; report unperformed platform acceptance separately.
+Write maintained documentation in English. Stage named paths, review diffs and use single-line commit subjects without trailers. Push only with user authorization; report unperformed platform acceptance separately.

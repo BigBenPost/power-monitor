@@ -1,10 +1,10 @@
 <div align="center">
 
-# 电量 · Powerlog
+# Powerlog
 
 A quiet Windows desktop power diary. Powerlog reads AIDA64 shared memory without modifying it and estimates daily energy use and cost locally, with a 24-hour radial sundial and sage-moss charts.
 
-![Version](https://img.shields.io/badge/Version-1.1.0-3D5A47?style=flat-square)
+![Version](https://img.shields.io/badge/Version-1.2.0-3D5A47?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-3D5A47?style=flat-square)
 ![Python](https://img.shields.io/badge/Python-3.12%2B-1E2922?style=flat-square)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Sundial)-5F6B63?style=flat-square)
@@ -26,7 +26,7 @@ A quiet Windows desktop power diary. Powerlog reads AIDA64 shared memory without
 
 ## Features
 
-- Reads AIDA64_SensorValues shared memory every 60 seconds; no system configuration changes, network access or uploads.
+- Reads `AIDA64_SensorValues` shared memory every 60 seconds; no system configuration changes, network access or uploads.
 - Select power sensors such as CPU Package and GPU Power, add a fixed wattage and set your electricity tariff.
 - View an interpolated daily power curve with hover readings, 7/30-day energy bars, sensor shares and historical days. The curve matches the integration model.
 - Integrates power with the trapezoidal rule and breaks the chain on gaps, suspend, sensor changes or clock rollback, without inventing missing energy.
@@ -36,7 +36,7 @@ A quiet Windows desktop power diary. Powerlog reads AIDA64 shared memory without
 
 ### Configure AIDA64
 
-Use an AIDA64 edition supporting external-program shared memory (x64 recommended on Windows 10/11). Open **文件 → 设置 → 硬件监控 → 外部程序**, enable **启用共享内存**, and select the exported power sensors, such as CPU Package and GPU Power.
+Use an AIDA64 edition supporting external-program shared memory (x64 recommended on Windows 10/11). Open **File → Preferences → Hardware Monitoring → External Applications**, enable **Enable shared memory**, and select the exported power sensors, such as CPU Package and GPU Power.
 
 ### Run Powerlog
 
@@ -48,11 +48,11 @@ cd power-monitor
 uv run --locked powerlog
 ```
 
-Subsequent starts may use run-windows.bat.
+Subsequent starts may use `run-windows.bat`.
 
 ### Choose sensors
 
-Open **设置**, click **刷新传感器**, select nonoverlapping sensors, set the tariff (currency/kWh) and save. The first valid sample displays power; accumulation begins with the next sample. Avoid double-counting: CPU Package already includes cores, and a whole-system/PSU sensor should not be summed with its components.
+Open **Settings**, click **Refresh sensors**, select nonoverlapping sensors, set the tariff (currency/kWh) and save. The first valid sample displays power; accumulation begins with the next sample. Avoid double-counting: CPU Package already includes cores, and a whole-system/PSU sensor should not be summed with its components.
 
 ## Demo mode
 
@@ -62,7 +62,7 @@ Preview the interface without AIDA64:
 uv run --locked powerlog --demo
 ```
 
-By default, demo mode creates seven synthetic days in a temporary directory and removes them on exit. It neither reads AIDA64 nor changes real data. To retain a separate demo.sqlite3, specify a directory; reopening preserves settings and continues simulated time after its latest record:
+By default, demo mode creates seven synthetic days in a temporary directory and removes them on exit. It neither reads AIDA64 nor changes real data. To retain a separate `demo.sqlite3`, specify a directory; reopening preserves settings and continues simulated time after its latest record:
 
 ```powershell
 uv run --locked powerlog --demo --data-dir .\preview
@@ -84,19 +84,19 @@ Tariff changes recalculate displayed/exported costs without changing recorded en
 
 ## Data, backup and privacy
 
-Windows data defaults to `%LOCALAPPDATA%\Powerlog\powerlog.sqlite3`; open its directory through **设置 → 打开文件夹**. `--data-dir PATH` selects another location. A .lock file enforces one instance per data directory.
+Windows data defaults to `%LOCALAPPDATA%\Powerlog\powerlog.sqlite3`; open its directory through **Settings → Open folder**. `--data-dir PATH` selects another location. A `.lock` file enforces one instance per data directory.
 
-Before copying the database for backup, choose tray **退出并停止记录**. History CSV exports the last 30 daily summaries with date, energy, estimated cost, recorded duration, peak power and current tariff, encoded as UTF-8 BOM.
+Before copying the database for backup, choose **Quit** from the tray menu. History CSV exports the last 30 daily summaries with date, energy, estimated cost, recorded duration, peak power and current tariff, encoded as UTF-8 BOM.
 
 ## Build and development
 
-See [AGENTS](AGENTS.md) for development boundaries. Build on Windows:
+Build on Windows:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build-windows.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\build-windows.ps1
 ```
 
-The script synchronizes locked dependencies, runs lint/tests and builds dist\Powerlog\Powerlog.exe with PyInstaller.
+The script synchronizes locked dependencies, runs lint/tests and builds `dist\Powerlog\Powerlog.exe` with PyInstaller.
 
 ```sh
 uv sync --locked --all-groups
@@ -105,10 +105,10 @@ uv run --locked ruff format --check src tests scripts
 uv run --locked pytest -q
 ```
 
-The one-year benchmark uses a temporary synthetic database with one sample per minute:
+The one-year benchmark uses a fresh temporary synthetic database with one sample per minute (`--repeat N` reports timing medians):
 
 ```sh
-QT_QPA_PLATFORM=offscreen uv run --locked python scripts/benchmark_refresh.py --days 365
+QT_QPA_PLATFORM=offscreen uv run --locked python scripts/benchmark_refresh.py --days 365 --repeat 3
 ```
 
 Headless Linux can render the demo for offline review:
@@ -122,5 +122,3 @@ Offscreen results do not establish real Windows acquisition or suspend/resume ac
 ## License
 
 GNU General Public License v3.0 (GPL-3.0); see [LICENSE](LICENSE).
-
-The synthetic one-year benchmark supports `--repeat 3`, using a fresh temporary database for each run and reporting timing medians. Its observed query budgets are at most 1 statement for unchanged visible/hidden refreshes and 5 after a new sample. Timings are compared on the same host/runtime, not enforced as hardware-independent limits. Run with `QT_QPA_PLATFORM=offscreen uv run --locked python scripts/benchmark_refresh.py --days 365 --repeat 3` on Linux.

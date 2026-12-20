@@ -84,6 +84,7 @@ class Store:
             self.db.close()
             raise
         self._daily_cache = OrderedDict()
+        self._settings_cache: Settings | None = None
         self._cache_changes = self.db.total_changes
 
     @property
@@ -95,6 +96,8 @@ class Store:
             raise ValueError("此数据文件来自更新版本的 Powerlog，请先升级程序。")
         self.db.executescript("""
             PRAGMA journal_mode=WAL;
+            PRAGMA synchronous=NORMAL;
+            PRAGMA journal_size_limit=4194304;
             CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS samples (
                 ts REAL PRIMARY KEY, watts REAL NOT NULL, components TEXT NOT NULL,
@@ -104,32 +107,49 @@ class Store:
                 start REAL PRIMARY KEY, end REAL NOT NULL,
                 w0 REAL NOT NULL, w1 REAL NOT NULL
             );
-            CREATE INDEX IF NOT EXISTS intervals_end ON intervals(end);
+            DROP INDEX IF EXISTS intervals_end;
             PRAGMA user_version=1;
         """)
+        # Verify expected columns explicitly so incompatible pre-existing tables fail fast.
+        self.db.execute("SELECT key, value FROM settings LIMIT 0")
+        self.db.execute("SELECT ts, watts, components, signature FROM samples LIMIT 0")
+        self.db.execute("SELECT start, end, w0, w1 FROM intervals LIMIT 0")
 
     def close(self):
+        try:
+            self.db.execute("PRAGMA optimize")
+        except sqlite3.Error:
+            pass
         self.db.close()
 
     def load_settings(self) -> Settings:
+        self._check_cache()
+        if self._settings_cache is not None:
+            return self._settings_cache
         row = self.db.execute("SELECT value FROM settings WHERE key='preferences'").fetchone()
         if not row:
-            return Settings()
-        try:
-            data = json.loads(row[0])
-            if not isinstance(data, dict) or not isinstance(data.get("sensor_ids", []), list):
-                raise ValueError("偏好设置格式无效。")
-            data["sensor_ids"] = tuple(data.get("sensor_ids", ()))
-            return Settings(**data)
-        except (TypeError, json.JSONDecodeError) as exc:
-            raise ValueError("无法读取偏好设置，请保留数据文件并检查设置。") from exc
+            result = Settings()
+        else:
+            try:
+                data = json.loads(row[0])
+                if not isinstance(data, dict) or not isinstance(data.get("sensor_ids", []), list):
+                    raise ValueError("偏好设置格式无效。")
+                data["sensor_ids"] = tuple(data.get("sensor_ids", ()))
+                result = Settings(**data)
+            except (TypeError, json.JSONDecodeError) as exc:
+                raise ValueError("无法读取偏好设置，请保留数据文件并检查设置。") from exc
+        self._settings_cache = result
+        return result
 
     def save_settings(self, settings: Settings):
+        self._check_cache()
         with self.db:
             self.db.execute(
                 "INSERT OR REPLACE INTO settings VALUES ('preferences', ?)",
                 (json.dumps(asdict(settings)),),
             )
+        self._settings_cache = settings
+        self._cache_changes = self.db.total_changes
 
     def append(self, current: Reading, previous: Reading | None):
         self._check_cache()
@@ -173,6 +193,7 @@ class Store:
         # Also cover writes made directly on this connection, e.g. demo initialization.
         if self._cache_changes != self.db.total_changes:
             self._daily_cache.clear()
+            self._settings_cache = None
             self._cache_changes = self.db.total_changes
 
     def daily(self, day: date, zone: tzinfo | None = None) -> DayTotal:

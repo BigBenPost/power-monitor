@@ -1,6 +1,6 @@
 [project]
 name = "powerlog"
-version = "1.1.0"
+version = "1.2.0"
 description = "A quiet Windows desktop power diary for AIDA64"
 readme = "README.md"
 license = "GPL-3.0-or-later"

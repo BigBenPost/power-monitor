@@ -250,3 +250,49 @@ def test_initialization_failure_closes_connection(tmp_path, monkeypatch):
         Store(path)
     with pytest.raises(sqlite3.ProgrammingError, match="closed"):
         connections[0].execute("SELECT 1")
+
+
+def test_wal_pragmas_and_unused_index_removed(tmp_path):
+    path = tmp_path / "legacy.sqlite3"
+    with sqlite3.connect(path) as db:
+        db.executescript("""
+            CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE samples (
+                ts REAL PRIMARY KEY, watts REAL NOT NULL, components TEXT NOT NULL,
+                signature TEXT NOT NULL
+            );
+            CREATE TABLE intervals (
+                start REAL PRIMARY KEY, end REAL NOT NULL, w0 REAL NOT NULL, w1 REAL NOT NULL
+            );
+            CREATE INDEX intervals_end ON intervals(end);
+            PRAGMA user_version=1;
+        """)
+    store = Store(path)
+    try:
+        assert store.db.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
+        assert store.db.execute("PRAGMA synchronous").fetchone()[0] == 1
+        assert store.db.execute("PRAGMA journal_size_limit").fetchone()[0] == 4194304
+        indexes = {
+            row[0]
+            for row in store.db.execute(
+                "SELECT name FROM sqlite_master WHERE type='index'"
+            ).fetchall()
+        }
+        assert "intervals_end" not in indexes
+    finally:
+        store.close()
+
+
+def test_settings_cache_hits_and_invalidates_on_direct_write(store):
+    assert store.load_settings() == Settings(("CPU",))
+    queries = []
+    store.db.set_trace_callback(queries.append)
+    assert store.load_settings() == Settings(("CPU",))
+    store.db.set_trace_callback(None)
+    assert queries == []
+    with store.db:
+        store.db.execute(
+            "INSERT OR REPLACE INTO settings VALUES ('preferences', ?)",
+            ('{"sensor_ids":["GPU"],"tariff":1.2,"overhead_watts":0,"close_to_tray":true}',),
+        )
+    assert store.load_settings() == Settings(("GPU",), tariff=1.2)
