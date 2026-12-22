@@ -4,7 +4,7 @@
 
 A quiet Windows desktop power diary. Powerlog reads AIDA64 shared memory without modifying it and estimates daily energy use and cost locally, with a 24-hour radial sundial and sage-moss charts.
 
-![Version](https://img.shields.io/badge/Version-1.2.0-3D5A47?style=flat-square)
+![Version](https://img.shields.io/badge/Version-1.3.0-3D5A47?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-3D5A47?style=flat-square)
 ![Python](https://img.shields.io/badge/Python-3.12%2B-1E2922?style=flat-square)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Sundial)-5F6B63?style=flat-square)
@@ -28,7 +28,7 @@ A quiet Windows desktop power diary. Powerlog reads AIDA64 shared memory without
 
 - Reads `AIDA64_SensorValues` shared memory every 60 seconds; no system configuration changes, network access or uploads.
 - Select power sensors such as CPU Package and GPU Power, add a fixed wattage and set your electricity tariff.
-- View an interpolated daily power curve with hover readings, 7/30-day energy bars, sensor shares and historical days. The curve matches the integration model.
+- View a smoothed daily power curve with hover readings, 7/30-day energy bars, sensor shares and historical days. Display smoothing never alters the piecewise-linear trapezoidal energy integration.
 - Integrates power with the trapezoidal rule and breaks the chain on gaps, suspend, sensor changes or clock rollback, without inventing missing energy.
 - Closing the window normally leaves recording active in the tray. Export the last 30 days as UTF-8 BOM CSV for Excel.
 

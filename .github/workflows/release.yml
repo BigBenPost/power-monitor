@@ -77,9 +77,9 @@ jobs:
             "## Powerlog $tag (Windows x64)"
             ""
             "### Highlights"
-            '- Tuned SQLite WAL storage (`PRAGMA synchronous=NORMAL`, `journal_size_limit=4 MiB`, and `PRAGMA optimize` on close) to reduce disk flush overhead while keeping crash safety.'
-            '- Dropped the unused `intervals_end` index (including automatic cleanup on existing databases) and added explicit schema column validation on startup.'
-            '- Cached parsed preferences in `Store` keyed on `total_changes`, eliminating redundant SQL + JSON reads on unchanged UI refreshes.'
+            '- Redesigned the Overview page in the Fog Stone style: top summary banner combining the compact 24-hour radial sundial, daily totals, live power highlight, cost, and peak over a full-width power curve, slim daily bars, and sensor breakdown.'
+            '- Harmonized warm stone surfaces, DengXian headings, Segoe UI Variable Display numerals, and muted units across Overview, History, and Settings.'
+            '- Smoothed real-world 1-minute power curves using display-only time bucketing and Fritsch-Carlson monotone cubic interpolation (zero overshoot; raw trapezoidal energy integration unchanged), with whole-hour x-axis ticks, dotted gap baselines, and grounded isolated markers.'
             ""
             "### Usage"
             "Extract ``Powerlog-$tag-windows-x64.zip`` and run ``Powerlog\Powerlog.exe`` (keep the adjacent ``_internal`` folder)."

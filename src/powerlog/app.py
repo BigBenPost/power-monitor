@@ -38,7 +38,13 @@ def main(argv=None):
     app.setApplicationVersion(__version__)
     app.setApplicationDisplayName("电量 · Powerlog")
     app.setStyle("Fusion")
-    for family in ("Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI"):
+    for family in (
+        "DengXian",
+        "Microsoft YaHei UI",
+        "Microsoft YaHei",
+        "Noto Sans CJK SC",
+        "Segoe UI",
+    ):
         if family in QFontDatabase.families():
             app.setFont(QFont(family, 10))
             break

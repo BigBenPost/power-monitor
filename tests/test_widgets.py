@@ -22,6 +22,46 @@ def test_chart_path_preserves_power_and_time_bounds(qapp):
             previous_x = point.x()
 
 
+def test_chart_smoothing_and_hour_ticks(qapp):
+    day = date(2026, 12, 22)
+    lower, _ = day_bounds(day)
+    chart = PowerChart()
+    chart.resize(1060, 240)
+
+    # Noisy 1-minute samples across two spans + one isolated trailing point.
+    points: list[tuple[float, float]] = []
+    spans: list[tuple[float, float]] = []
+    for minute in range(210, 420):
+        ts = lower + minute * 60
+        watts = 25.0 + (75.0 if minute % 2 == 0 else 5.0)
+        if points and ts - points[-1][0] <= 90:
+            spans.append((points[-1][0], ts))
+        points.append((ts, watts))
+    for minute in range(480, 620):
+        ts = lower + minute * 60
+        watts = 60.0 + (40.0 if minute % 3 == 0 else -15.0)
+        if points and ts - points[-1][0] <= 90:
+            spans.append((points[-1][0], ts))
+        points.append((ts, watts))
+    # Isolated trailing sample hours later.
+    points.append((lower + 907 * 60, 33.87))
+
+    chart.set_data(day, points, spans)
+    t0, t1 = chart.time_bounds()
+    ticks = chart._hour_ticks(t0, t1, chart.plot_rect().width())
+    assert len(ticks) >= 4
+    assert all(label.endswith(":00") for _, label in ticks)
+
+    raw_first_span = points[:210]
+    smoothed = chart._smooth_span(raw_first_span, bucket_seconds=360.0)
+    assert smoothed[0][0] == raw_first_span[0][0]
+    assert smoothed[-1][0] == raw_first_span[-1][0]
+    assert len(smoothed) < len(raw_first_span)
+    assert all(30.0 <= w <= 100.0 for _, w in smoothed)
+
+    assert not chart.grab().toImage().isNull()
+
+
 def test_sundial_buckets_and_renders(qapp):
     day = date(2026, 11, 26)
     lower, _ = day_bounds(day)
@@ -36,9 +76,10 @@ def test_sundial_buckets_and_renders(qapp):
     assert slots[58] == 220.0
     assert slots[0] == 0.0
 
-    dial = PowerSundial()
-    dial.resize(360, 360)
-    dial.set_data(day, points, datetime(2026, 11, 26, 14, 40).astimezone())
-    assert dial.now_hour is not None
-    assert 14.5 < dial.now_hour < 14.8
-    assert not dial.grab().toImage().isNull()
+    for kwargs, size in (({}, (360, 360)), ({"dark": True, "compact": True}, (196, 196))):
+        dial = PowerSundial(**kwargs)
+        dial.resize(*size)
+        dial.set_data(day, points, datetime(2026, 11, 26, 14, 40).astimezone())
+        assert dial.now_hour is not None
+        assert 14.5 < dial.now_hour < 14.8
+        assert not dial.grab().toImage().isNull()
