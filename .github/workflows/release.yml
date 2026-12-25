@@ -77,9 +77,7 @@ jobs:
             "## Powerlog $tag (Windows x64)"
             ""
             "### Highlights"
-            '- Redesigned the Overview page in the Fog Stone style: top summary banner combining the compact 24-hour radial sundial, daily totals, live power highlight, cost, and peak over a full-width power curve, slim daily bars, and sensor breakdown.'
-            '- Harmonized warm stone surfaces, DengXian headings, Segoe UI Variable Display numerals, and muted units across Overview, History, and Settings.'
-            '- Smoothed real-world 1-minute power curves using display-only time bucketing and Fritsch-Carlson monotone cubic interpolation (zero overshoot; raw trapezoidal energy integration unchanged), with whole-hour x-axis ticks, dotted gap baselines, and grounded isolated markers.'
+            '- Fixed a PowerChart painter brush leak where an isolated single-point sample caused subsequent power curve spans to be filled with solid moss color between the curve and its endpoint chord.'
             ""
             "### Usage"
             "Extract ``Powerlog-$tag-windows-x64.zip`` and run ``Powerlog\Powerlog.exe`` (keep the adjacent ``_internal`` folder)."

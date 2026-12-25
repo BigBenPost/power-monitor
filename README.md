@@ -4,7 +4,7 @@
 
 A quiet Windows desktop power diary. Powerlog reads AIDA64 shared memory without modifying it and estimates daily energy use and cost locally, with a 24-hour radial sundial and sage-moss charts.
 
-![Version](https://img.shields.io/badge/Version-1.3.0-3D5A47?style=flat-square)
+![Version](https://img.shields.io/badge/Version-1.3.1-3D5A47?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-3D5A47?style=flat-square)
 ![Python](https://img.shields.io/badge/Python-3.12%2B-1E2922?style=flat-square)
 ![UI](https://img.shields.io/badge/UI-PySide6%20(Sundial)-5F6B63?style=flat-square)

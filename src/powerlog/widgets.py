@@ -775,8 +775,7 @@ class PowerChart(QWidget):
                 fill.lineTo(pts[0].x(), area.bottom())
                 fill.closeSubpath()
                 p.fillPath(fill, gradient)
-                p.setPen(line_pen)
-                p.drawPath(path)
+                p.strokePath(path, line_pen)
             else:
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor(MOSS))
